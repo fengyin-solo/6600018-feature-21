@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { Document, OCRResult, Annotation } from '../types'
+import type { Document, OCRResult, Annotation, DocumentStatus } from '../types'
 
 export const useOcrStore = defineStore('ocr', () => {
   const documents = ref<Document[]>([])
@@ -24,7 +24,8 @@ export const useOcrStore = defineStore('ocr', () => {
       { id: 'r7', text: '不亦乐乎', bbox: [200, 130, 160, 40], confidence: 0.92 },
     ],
     annotations: [],
-    createdAt: '2025-01-15'
+    createdAt: '2025-01-15',
+    status: 'success'
   }
 
   const VARIANT_DICT: Record<string, string> = {
@@ -39,29 +40,44 @@ export const useOcrStore = defineStore('ocr', () => {
   }
 
   async function uploadAndOCR(file: File) {
-    isLoading.value = true
+    const docId = Date.now().toString()
+    const processingDoc: Document = {
+      id: docId,
+      name: file.name,
+      imageUrl: URL.createObjectURL(file),
+      results: [],
+      annotations: [],
+      createdAt: new Date().toISOString(),
+      status: 'processing'
+    }
+    documents.value.push(processingDoc)
+    currentDoc.value = processingDoc
+
     try {
       const formData = new FormData()
       formData.append('file', file)
       const resp = await fetch('/api/ocr', { method: 'POST', body: formData })
       if (resp.ok) {
         const data = await resp.json()
-        const doc: Document = {
-          id: Date.now().toString(),
-          name: file.name,
-          imageUrl: URL.createObjectURL(file),
-          results: data.results || [],
-          annotations: [],
-          createdAt: new Date().toISOString()
+        const doc = documents.value.find(d => d.id === docId)
+        if (doc) {
+          doc.results = data.results || []
+          doc.status = 'success'
         }
-        documents.value.push(doc)
-        currentDoc.value = doc
+      } else {
+        const errorText = await resp.text().catch(() => '识别失败')
+        const doc = documents.value.find(d => d.id === docId)
+        if (doc) {
+          doc.status = 'failed'
+          doc.errorMessage = `HTTP ${resp.status}: ${errorText}`
+        }
       }
-    } catch {
-      // Use mock data as fallback
-      loadMockDocument()
-    } finally {
-      isLoading.value = false
+    } catch (e) {
+      const doc = documents.value.find(d => d.id === docId)
+      if (doc) {
+        doc.status = 'failed'
+        doc.errorMessage = e instanceof Error ? e.message : '网络错误，请稍后重试'
+      }
     }
   }
 

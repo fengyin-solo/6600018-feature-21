@@ -6,6 +6,8 @@ export interface OCRResult {
   corrected?: string
 }
 
+export type DocumentStatus = 'processing' | 'success' | 'failed'
+
 export interface Document {
   id: string
   name: string
@@ -13,6 +15,8 @@ export interface Document {
   results: OCRResult[]
   annotations: Annotation[]
   createdAt: string
+  status: DocumentStatus
+  errorMessage?: string
 }
 
 export interface Annotation {
